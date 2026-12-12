@@ -8,18 +8,74 @@
   });
 
   var params = new URLSearchParams(window.location.search);
-  var source = params.get('utm_source') || params.get('ref') || 'direct';
-  var medium = params.get('utm_medium') || 'organic';
-  var campaign = params.get('utm_campaign') || '';
-  
   var path = window.location.pathname;
+
+  // ---- First touch: remembered once per browser, so a visitor who arrived with UTM
+  // and then navigated (or came back) is not re-labelled "direct" on every page.
+  var FT_KEY = 'decisio_first_touch';
+  function referrerHost(ref) {
+    try { return ref ? new URL(ref).hostname.replace(/^www\./, '') : ''; } catch (e) { return ''; }
+  }
+  function readFirstTouch() {
+    try { return JSON.parse(localStorage.getItem(FT_KEY) || 'null'); } catch (e) { return null; }
+  }
+  var refHost = referrerHost(document.referrer);
+  var isSelfReferral = refHost && refHost.indexOf(window.location.hostname.replace(/^www\./, '')) === 0;
+  var current = {
+    source: params.get('utm_source') || params.get('ref') || '',
+    medium: params.get('utm_medium') || '',
+    campaign: params.get('utm_campaign') || '',
+    content: params.get('utm_content') || '',
+    term: params.get('utm_term') || ''
+  };
+  var ft = readFirstTouch();
+  if (!ft) {
+    ft = {
+      source: current.source || (refHost && !isSelfReferral ? refHost : 'direct'),
+      medium: current.medium || (refHost && !isSelfReferral ? 'referral' : 'organic'),
+      campaign: current.campaign,
+      content: current.content,
+      term: current.term,
+      referrer: (!isSelfReferral && document.referrer) || 'none',
+      landing: path,
+      ts: new Date().toISOString()
+    };
+    try { localStorage.setItem(FT_KEY, JSON.stringify(ft)); } catch (e) {}
+  }
+
+  // Same property names as before so existing charts keep working; the fallback is
+  // now the first touch instead of a hard "direct"/"organic".
+  var source = current.source || ft.source || 'direct';
+  var medium = current.medium || ft.medium || 'organic';
+  var campaign = current.campaign || ft.campaign || '';
+
   var baseProps = {
     page: path,
     source: source,
     medium: medium,
     campaign: campaign,
-    referrer: document.referrer || 'none'
+    referrer: document.referrer || 'none',
+    first_source: ft.source,
+    first_medium: ft.medium,
+    first_campaign: ft.campaign || '',
+    first_referrer: ft.referrer,
+    landing_page: ft.landing
   };
+
+  try {
+    var ident = new amplitude.Identify()
+      .setOnce('first_source', ft.source)
+      .setOnce('first_medium', ft.medium)
+      .setOnce('first_campaign', ft.campaign || '')
+      .setOnce('first_referrer', ft.referrer)
+      .setOnce('first_landing_page', ft.landing)
+      .setOnce('first_touch_at', ft.ts)
+      .set('last_source', source)
+      .set('last_medium', medium)
+      .set('last_campaign', campaign)
+      .set('platform_web', true);
+    amplitude.identify(ident);
+  } catch (e) {}
 
   amplitude.track('page_viewed', baseProps);
 
@@ -56,21 +112,44 @@
     amplitude.track(specific, specificProps);
   }
 
-  document.querySelectorAll('a[href*="apps.apple.com"]').forEach(function(link) {
+  // ---- App Store links: keep the per-placement `ct` token (App Store Connect →
+  // Sources) and append the web source when we know it, so ASC can tell
+  // "landing_hero from the newsletter" from "landing_hero, direct".
+  // Apple's campaign token: max 40 chars, letters, digits, hyphen, underscore.
+  function slug(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, ''); }
+  function webSuffix() {
+    if (!source || source === 'direct') return '';
+    var parts = [slug(source)];
+    if (campaign) parts.push(slug(campaign));
+    return parts.filter(Boolean).join('_');
+  }
+  var storeLinks = document.querySelectorAll('a[href*="apps.apple.com"]');
+  storeLinks.forEach(function(link) {
+    var suffix = webSuffix();
+    if (!suffix) return;
+    try {
+      var u = new URL(link.href);
+      var base = u.searchParams.get('ct') || 'web';
+      if (base.indexOf('__') !== -1) return; // already tagged
+      u.searchParams.set('ct', (base + '__' + suffix).slice(0, 40).replace(/[-_]+$/, ''));
+      link.href = u.toString();
+    } catch (e) {}
+  });
+
+  storeLinks.forEach(function(link) {
     link.addEventListener('click', function(e) {
       // Prefer the per-placement `ct` token already on every store link: the old
       // closest() selector missed CTAs wrapped in plain divs (mid-article, cta-section)
       // and reported them as "unknown", which hid which CTA actually drove the click.
-      var ct = (this.href.match(/[?&]ct=([^&]+)/) || [])[1];
+      var ctFull = (this.href.match(/[?&]ct=([^&]+)/) || [])[1] || '';
+      var ct = decodeURIComponent(ctFull).split('__')[0];
       var section = this.closest('section, header, footer, .calc, .cta-section, .mid-cta');
       var position = ct || (section ? (section.id || section.className.split(' ')[0]) : 'unknown');
-      amplitude.track('app_store_clicked', {
+      amplitude.track('app_store_clicked', Object.assign({}, baseProps, {
         position: position,
-        page: window.location.pathname,
-        source: source,
-        medium: medium,
-        campaign: campaign
-      });
+        ct: decodeURIComponent(ctFull),
+        is_mobile: /iPhone|iPad|iPod/i.test(navigator.userAgent)
+      }));
       // GA4 key event — mark as a conversion in GA4 and import to Google Ads
       if (typeof gtag === 'function') {
         gtag('event', 'app_store_click', {
