@@ -1610,6 +1610,20 @@ img {
 .final-cta-sub { font-style: normal; }
 .final-cta-secondary { display: block; margin-top: 20px; font-size: 15px; font-weight: 600; }
 
+/* Android waitlist (interest test) */
+.android-waitlist { max-width: 520px; margin: 40px auto 0; padding: 20px 22px; border: 1px solid var(--border-light); border-radius: 16px; background: rgba(255,255,255,0.03); text-align: left; }
+.hero-content .android-waitlist { margin: 20px 0 0; }
+.android-waitlist-label { display: block; font-size: 15px; line-height: 1.45; color: var(--text-secondary); margin-bottom: 12px; }
+.android-waitlist-badge { display: inline-block; margin-right: 8px; padding: 2px 8px; border-radius: 100px; font-size: 12px; font-weight: 600; color: var(--accent); background: rgba(89,137,217,0.12); border: 1px solid rgba(89,137,217,0.25); vertical-align: 1px; }
+.android-waitlist-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.android-waitlist-row input { flex: 1 1 200px; min-width: 0; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border-light); background: rgba(255,255,255,0.05); color: #fff; font-size: 15px; }
+.android-waitlist-row input::placeholder { color: rgba(255,255,255,0.4); }
+.android-waitlist-row button { padding: 12px 18px; border-radius: 12px; border: 0; background: var(--accent); color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
+.android-waitlist-note, .android-waitlist-done, .android-waitlist-error { margin: 10px 0 0; font-size: 13px; color: var(--text-secondary); }
+.android-waitlist-done { color: #7BD88F; }
+.android-waitlist-error { color: #F08A8A; }
+.android-waitlist-link { color: var(--accent); }
+
 </style>
 
 <!-- ==========================================
@@ -1665,7 +1679,7 @@ img {
         <span class="hero-trust-divider" aria-hidden="true"></span>
         <span>No account required</span>
       </div>
-      <p class="hero-platform">iPhone &amp; iPad · iOS 17+ &nbsp;|&nbsp; On Android or desktop? <a href="/decide/job-offer">Use the web calculator</a>.</p>
+      <p class="hero-platform">iPhone &amp; iPad · iOS 17+ &nbsp;|&nbsp; Android? <a href="#android-waitlist" class="android-waitlist-link">Join the waitlist</a> &nbsp;|&nbsp; On desktop? <a href="/decide/job-offer">Use the web calculator</a>.</p>
     </div>
 
     <div class="hero-visual fade-in fade-in-delay-2">
@@ -2255,7 +2269,8 @@ img {
         <span class="app-store-btn-main">App Store</span>
       </span>
     </a>
-    <a href="/decide/job-offer" class="final-cta-secondary">Not on iPhone? Try the free web calculator &rarr;</a>
+    <a href="/decide/job-offer" class="final-cta-secondary">On desktop? Try the free web calculator &rarr;</a>
+    {% include android-waitlist.html position="final_cta" %}
   </div>
 </section>
 

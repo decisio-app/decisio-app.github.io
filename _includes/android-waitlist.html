@@ -1,0 +1,86 @@
+{%- comment -%}
+Android waitlist: an interest test, not a product promise. No backend on GitHub Pages,
+so the email goes to Amplitude (user_id = email, event android_waitlist_submitted) and,
+if DECISIO_WAITLIST_ENDPOINT is set below, to that form endpoint as well.
+Usage: {% include android-waitlist.html position="final_cta" %}
+{%- endcomment -%}
+{%- assign pos = include.position | default: 'final_cta' -%}
+<div class="android-waitlist" id="android-waitlist" data-position="{{ pos }}">
+  <form class="android-waitlist-form" novalidate>
+    <label class="android-waitlist-label" for="android-email-{{ pos }}">
+      <span class="android-waitlist-badge">Android</span>
+      Not on iPhone? Leave your email and we'll tell you when Decisio ships on Android.
+    </label>
+    <div class="android-waitlist-row">
+      <input id="android-email-{{ pos }}" type="email" name="email" inputmode="email" autocomplete="email" placeholder="you@company.com" required>
+      <button type="submit">Join the waitlist</button>
+    </div>
+    <p class="android-waitlist-note">One email when it launches. Nothing else.</p>
+    <p class="android-waitlist-done" hidden>You're on the list. We'll write when the Android app is ready.</p>
+    <p class="android-waitlist-error" hidden>That doesn't look like an email address.</p>
+  </form>
+</div>
+<script>
+(function () {
+  // Optional form backend (e.g. https://formspree.io/f/xxxx). Empty = Amplitude only.
+  var DECISIO_WAITLIST_ENDPOINT = '';
+  var isAndroid = /Android/i.test(navigator.userAgent);
+  function track(name, props) { if (window.amplitude && amplitude.track) amplitude.track(name, props); }
+
+  function wire(box) {
+    var position = box.getAttribute('data-position') || 'unknown';
+    var base = { position: position, page: location.pathname, is_android: isAndroid };
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(function (entries, obs) {
+        entries.forEach(function (e) {
+          if (e.isIntersecting) { track('android_waitlist_viewed', base); obs.disconnect(); }
+        });
+      }, { threshold: 0.5 }).observe(box);
+    }
+    var form = box.querySelector('form');
+    var input = form.querySelector('input[type=email]');
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var email = (input.value || '').trim().toLowerCase();
+      var ok = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
+      form.querySelector('.android-waitlist-error').hidden = ok;
+      if (!ok) { input.focus(); return; }
+      var domain = email.split('@')[1];
+      try {
+        if (window.amplitude) {
+          amplitude.setUserId(email);
+          amplitude.identify(new amplitude.Identify()
+            .set('android_waitlist', true)
+            .setOnce('android_waitlist_joined_at', new Date().toISOString())
+            .set('email_domain', domain));
+        }
+      } catch (e) {}
+      track('android_waitlist_submitted', Object.assign({ email_domain: domain }, base));
+      if (typeof gtag === 'function') gtag('event', 'android_waitlist_submitted', { position: position });
+      if (DECISIO_WAITLIST_ENDPOINT) {
+        try {
+          fetch(DECISIO_WAITLIST_ENDPOINT, { method: 'POST', headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: email, platform: 'android', position: position, page: location.pathname }) });
+        } catch (e) {}
+      }
+      form.querySelector('.android-waitlist-row').hidden = true;
+      form.querySelector('.android-waitlist-note').hidden = true;
+      form.querySelector('.android-waitlist-done').hidden = false;
+    });
+  }
+
+  var boxes = Array.prototype.slice.call(document.querySelectorAll('.android-waitlist'));
+  // Android visitors also get the form in the hero, where the App Store button is useless to them.
+  var slot = document.querySelector('.hero-actions');
+  if (isAndroid && boxes.length && slot) {
+    var clone = boxes[0].cloneNode(true);
+    clone.id = 'android-waitlist-hero';
+    clone.setAttribute('data-position', 'hero');
+    clone.querySelectorAll('[id]').forEach(function (n) { n.id += '-hero'; });
+    clone.querySelectorAll('label[for]').forEach(function (n) { n.setAttribute('for', n.getAttribute('for') + '-hero'); });
+    slot.parentNode.insertBefore(clone, slot.nextSibling);
+    boxes.push(clone);
+  }
+  boxes.forEach(wire);
+})();
+</script>
